@@ -74,6 +74,8 @@ export function useComposerMenuItems({
   threadPullRequests,
   sideChatAvailable,
   sideChatDisabledReason,
+  forkAvailable,
+  forkWorktreeAvailable,
   freshSessionAvailable,
   compactSlashCommandAvailable,
   selectedProvider,
@@ -94,6 +96,8 @@ export function useComposerMenuItems({
   readonly threadPullRequests: ReadonlyArray<ThreadPullRequestLink> | undefined;
   readonly sideChatAvailable: boolean;
   readonly sideChatDisabledReason: string | null;
+  readonly forkAvailable: boolean;
+  readonly forkWorktreeAvailable: boolean;
   readonly freshSessionAvailable: boolean;
   readonly compactSlashCommandAvailable: boolean;
   readonly selectedProvider: ProviderDriverKind;
@@ -278,6 +282,28 @@ export function useComposerMenuItems({
                 label: "/btw",
                 description: sideChatDisabledReason ?? gt("Same as /side"),
               },
+            ] as const)
+          : []),
+        ...(forkAvailable
+          ? ([
+              {
+                id: "slash:fork",
+                type: "slash-command",
+                command: "fork",
+                label: "/fork",
+                description: gt("Fork this thread and send the rest of the message there"),
+              },
+              ...(forkWorktreeAvailable
+                ? ([
+                    {
+                      id: "slash:fork-worktree",
+                      type: "slash-command",
+                      command: "fork-worktree",
+                      label: "/fork --worktree",
+                      description: gt("Fork this thread into a new worktree"),
+                    },
+                  ] as const)
+                : []),
             ] as const)
           : []),
         ...(freshSessionAvailable

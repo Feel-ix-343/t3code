@@ -155,3 +155,17 @@ export function parseSideChatCommand(text: string): { prompt: string } | null {
   const match = /^\/(?:side|btw)(?:\s+([\s\S]*))?$/i.exec(text.trim());
   return match ? { prompt: match[1]?.trim() ?? "" } : null;
 }
+
+/**
+ * `/fork [--worktree] [prompt]` as the whole message. `--worktree` (or `-w`) right after the
+ * command forks into a new worktree; the rest is the fork's first message.
+ */
+export function parseForkCommand(text: string): { prompt: string; newWorktree: boolean } | null {
+  const match = /^\/fork(?:\s+([\s\S]*))?$/i.exec(text.trim());
+  if (!match) return null;
+  const rest = match[1]?.trim() ?? "";
+  const flag = /^(?:--worktree|-w)(?:\s+|$)/i.exec(rest);
+  return flag
+    ? { prompt: rest.slice(flag[0].length).trim(), newWorktree: true }
+    : { prompt: rest, newWorktree: false };
+}

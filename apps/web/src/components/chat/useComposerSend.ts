@@ -1,7 +1,11 @@
 import { msg } from "gt-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { m } from "~/i18n/messages";
-import { isClearComposerCommand, parseSideChatCommand } from "@t3tools/shared/composerTrigger";
+import {
+  isClearComposerCommand,
+  parseForkCommand,
+  parseSideChatCommand,
+} from "@t3tools/shared/composerTrigger";
 import { readWorktreeBaseBranch } from "../../worktreeRepositoryChoiceStore";
 import { armFreshSession, disarmFreshSession, readFreshSessionArm } from "./freshSessionArms";
 import {
@@ -282,6 +286,16 @@ interface ComposerSendInput {
   readonly onSideChat?: ((message: SideChatMessage | undefined) => Promise<boolean>) | undefined;
   /** Refuses `/side` with this reason and keeps the draft. */
   readonly sideChatDisabledReason: string | null;
+  /**
+   * Runs `/fork [--worktree] [prompt]`: forks the thread on screen and sends `message` to the
+   * fork, not to this thread. Resolves true once the fork is open. Absent, `/fork` is sent as is.
+   */
+  readonly onFork?:
+    | ((input: {
+        readonly newWorktree: boolean;
+        readonly message: SideChatMessage | undefined;
+      }) => Promise<boolean>)
+    | undefined;
   readonly handleNewThreadInActiveProject: () => void;
   readonly persistThreadSettingsForNextTurn: (input: {
     threadId: ThreadId;
@@ -372,6 +386,7 @@ export function useComposerSend(input: ComposerSendInput) {
     acknowledgeActiveThreadWoke,
     onSideChat,
     sideChatDisabledReason,
+    onFork,
     handleNewThreadInActiveProject,
     persistThreadSettingsForNextTurn,
     linkCheckoutPullRequest,
@@ -459,13 +474,18 @@ export function useComposerSend(input: ComposerSendInput) {
       sendCtx && !directAnnotation && !queuedRunEdit.isEditing
         ? parseSideChatCommand(promptAtSend)
         : null;
+    // `/fork` sends its prompt to the fork, never to this thread.
+    const forkCommand =
+      onFork && sendCtx && !directAnnotation && !queuedRunEdit.isEditing
+        ? parseForkCommand(promptAtSend)
+        : null;
     const answeringQuestion =
       Boolean(activePendingUserInput) && sendCtx?.answeringPendingUserInput !== false;
     const startsSideChat =
       onSideChat !== undefined && sideChatCommand !== null && sideChatDisabledReason === null;
     // An answer responds to the open request rather than starting a turn, so the new-message
     // guards below (loading, busy, provider) must not swallow it.
-    if (answeringQuestion && !startsSideChat && !directAnnotation) {
+    if (answeringQuestion && !startsSideChat && forkCommand === null && !directAnnotation) {
       if (readEnvironmentScope(environmentId, AuthOrchestrationOperateScope) && activeThread) {
         onAdvanceActivePendingUserInput();
       }
@@ -616,10 +636,28 @@ export function useComposerSend(input: ComposerSendInput) {
       );
       return true;
     };
-    if (onSideChat && sendCtx && sideChatCommand && sideChatDisabledReason === null) {
+    // `/side` and `/fork` both start another thread with the draft as its first message.
+    const branchCommand =
+      onSideChat && sideChatCommand && sideChatDisabledReason === null
+        ? {
+            prompt: sideChatCommand.prompt,
+            start: onSideChat,
+            notStartedTitle: m(msg("Side chat not started")),
+            failureFallback: m(msg("Could not start a side chat.")),
+          }
+        : onFork && forkCommand
+          ? {
+              prompt: forkCommand.prompt,
+              start: (message: SideChatMessage | undefined) =>
+                onFork({ newWorktree: forkCommand.newWorktree, message }),
+              notStartedTitle: m(msg("Fork not started")),
+              failureFallback: m(msg("Could not fork thread")),
+            }
+          : null;
+    if (sendCtx && branchCommand) {
       const replyTo =
         useComposerDraftStore.getState().getComposerDraft(composerDraftTarget)?.replyTo ?? null;
-      const prompt = withReplyReference(sideChatCommand.prompt, replyTo);
+      const prompt = withReplyReference(branchCommand.prompt, replyTo);
       const { sendableTerminalContexts, hasSendableContent } = deriveComposerSendState({
         prompt,
         imageCount: sendCtx.images.length + sendCtx.files.length,
@@ -646,7 +684,7 @@ export function useComposerSend(input: ComposerSendInput) {
         toastManager.add(
           stackedThreadToast({
             type: "warning",
-            title: m(msg("Side chat not started")),
+            title: branchCommand.notStartedTitle,
             description: m(msg("Remove the attachments and context, then send it again.")),
           }),
         );
@@ -676,17 +714,17 @@ export function useComposerSend(input: ComposerSendInput) {
         }
       }
       const started = await settlePromise(async () => {
-        if (!hasSendableContent) return onSideChat(undefined);
+        if (!hasSendableContent) return branchCommand.start(undefined);
         const attachments = await prepareTurnAttachments({
           environmentId,
           attachments: snapshot.attachments,
           usesAttachmentUploads: capabilities.supportsAttachmentUploads,
           draftTarget: composerDraftTarget,
         });
-        // `onSideChat` forks the thread on screen, which may have changed during the upload.
+        // Both commands fork the thread on screen, which may have changed during the upload.
         if (currentRouteThreadKeyRef.current !== routeThreadKey) return false;
         const attachmentIds = boundAttachmentIds(attachments, snapshot.attachments);
-        return onSideChat({
+        return branchCommand.start({
           attachments,
           ...withMessageContext({
             text: snapshot.messageText || ATTACHMENT_ONLY_BOOTSTRAP_PROMPT,
@@ -715,7 +753,7 @@ export function useComposerSend(input: ComposerSendInput) {
         const error = squashAtomCommandFailure(started);
         setThreadError(
           activeThread.id,
-          error instanceof Error ? error.message : m(msg("Could not start a side chat.")),
+          error instanceof Error ? error.message : branchCommand.failureFallback,
         );
       }
       if (sendsDraft) {

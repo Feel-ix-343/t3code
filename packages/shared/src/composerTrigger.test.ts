@@ -4,6 +4,7 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   detectComposerTrigger,
+  parseForkCommand,
   parseSideChatCommand,
   serializeComposerFileLink,
 } from "./composerTrigger.ts";
@@ -178,5 +179,38 @@ describe("parseSideChatCommand", () => {
     expect(parseSideChatCommand("/sidebar")).toBeNull();
     expect(parseSideChatCommand("/btwx")).toBeNull();
     expect(parseSideChatCommand("ask /side later")).toBeNull();
+  });
+});
+
+describe("parseForkCommand", () => {
+  it("reads an optional prompt after /fork", () => {
+    expect(parseForkCommand("/fork")).toEqual({ prompt: "", newWorktree: false });
+    expect(parseForkCommand("  /FORK  try the other approach\nline two ")).toEqual({
+      prompt: "try the other approach\nline two",
+      newWorktree: false,
+    });
+  });
+
+  it("reads --worktree or -w right after the command", () => {
+    expect(parseForkCommand("/fork --worktree")).toEqual({ prompt: "", newWorktree: true });
+    expect(parseForkCommand("/fork --worktree try it on a branch")).toEqual({
+      prompt: "try it on a branch",
+      newWorktree: true,
+    });
+    expect(parseForkCommand("/fork -w try it")).toEqual({ prompt: "try it", newWorktree: true });
+    // Only the leading flag counts; later text is the prompt as written.
+    expect(parseForkCommand("/fork explain --worktree")).toEqual({
+      prompt: "explain --worktree",
+      newWorktree: false,
+    });
+    expect(parseForkCommand("/fork --worktrees")).toEqual({
+      prompt: "--worktrees",
+      newWorktree: false,
+    });
+  });
+
+  it("ignores other commands and inline mentions", () => {
+    expect(parseForkCommand("/forked")).toBeNull();
+    expect(parseForkCommand("please /fork this")).toBeNull();
   });
 });

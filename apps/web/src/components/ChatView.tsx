@@ -50,6 +50,7 @@ import { useQueuedRunEdit } from "./chat/useQueuedRunEdit";
 import { recallCheckoutIsRepo, rememberCheckoutIsRepo } from "./ChatView.logic";
 import { useLogicalProjectEnvironments } from "../hooks/useLogicalProjectEnvironments";
 import { useStableCallback } from "../hooks/useStableCallback";
+import { canForkThreadShell, useForkThread } from "../hooks/useForkThread";
 import { useProjectScriptEditing } from "./chat/useProjectScriptEditing";
 import { RightPanelSurfaceContent } from "./chat/RightPanelSurfaceContent";
 import { usePendingThreadRequests } from "./chat/usePendingThreadRequests";
@@ -315,7 +316,7 @@ import { ProviderSubagentBar } from "./chat/ProviderSubagentBar";
 import { getTriggerDisplayModelName } from "./chat/providerIconUtils";
 import { resolveScrollToEndClearance } from "./composerFooterLayout";
 import { ChatHeader } from "./chat/ChatHeader";
-import { useSideChat } from "./chat/useSideChat";
+import { type SideChatMessage, useSideChat } from "./chat/useSideChat";
 import { sideThreadComposer, sideThreadKindOf } from "@t3tools/client-runtime/side-thread";
 import { useOpenSurfaceInMainView } from "../hooks/useOpenSurfaceInMainView";
 import { useRemoteOpenState } from "~/remoteOpen";
@@ -3005,6 +3006,36 @@ export default function ChatView(props: ChatViewProps) {
   const openSideChatStable = useStableCallback(() => void sideChat.open());
   const openSurfaceInMainView = useOpenSurfaceInMainView(activeThreadRef);
   const sendSideChatStable = useStableCallback(sideChat.open);
+  const forkThread = useForkThread();
+  // `/fork` needs a listed server thread; side chats and subagents live inside their parent.
+  const forkCommandAvailable =
+    canOperateThread &&
+    isServerThread &&
+    activeThreadRef !== null &&
+    activeThread !== undefined &&
+    canForkThreadShell(activeThread);
+  const forkWorktreeCommandAvailable = forkCommandAvailable && Boolean(activeThread?.branch);
+  const sendForkStable = useStableCallback(
+    async (input: {
+      readonly newWorktree: boolean;
+      readonly message: SideChatMessage | undefined;
+    }) => {
+      if (!activeThreadRef) return false;
+      return forkThread({
+        sourceThreadRef: activeThreadRef,
+        newWorktree: input.newWorktree,
+        ...(input.message === undefined
+          ? {}
+          : {
+              firstMessage: {
+                message: input.message,
+                runtimeMode,
+                modelSelection: composerRef.current?.getSendContext().selectedModelSelection,
+              },
+            }),
+      });
+    },
+  );
   const { onConfirmRevertStable, onForkFromRunStable, onRevertTimelineTurnStable } =
     useTimelineRewind({
       environmentId,
@@ -3150,6 +3181,7 @@ export default function ChatView(props: ChatViewProps) {
     acknowledgeActiveThreadWoke,
     onSideChat: sideChat.available ? sendSideChatStable : undefined,
     sideChatDisabledReason,
+    onFork: forkCommandAvailable ? sendForkStable : undefined,
     handleNewThreadInActiveProject,
     persistThreadSettingsForNextTurn,
     linkCheckoutPullRequest,
@@ -3861,6 +3893,8 @@ export default function ChatView(props: ChatViewProps) {
                                 onToggleKeepFullHistory={toggleKeepFullHistoryStable}
                                 sideChatAvailable={sideChat.available}
                                 sideChatDisabledReason={sideChatDisabledReason}
+                                forkAvailable={forkCommandAvailable}
+                                forkWorktreeAvailable={forkWorktreeCommandAvailable}
                                 onFreshSession={
                                   freshSessionCommandAvailable ? armFreshSessionStable : undefined
                                 }
