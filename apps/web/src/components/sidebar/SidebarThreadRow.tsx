@@ -45,7 +45,6 @@ import {
   ChevronDownIcon,
   CircleAlertIcon,
   CircleCheckIcon,
-  CircleDashedIcon,
   CircleDotDashedIcon,
   ClockIcon,
   EllipsisIcon,
@@ -130,6 +129,7 @@ import { Kbd } from "../ui/kbd";
 import { Menu, MenuItem, MenuItemDetail, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { MiddleTruncate } from "../ui/middle-truncate";
+import { Spinner } from "../ui/spinner";
 import { ActivityShimmerOverlay } from "../chat/TimelineRowParts";
 import { observeVisibleAnimation } from "~/lib/visibleAnimation";
 import { useThreadHasUnsentDraft } from "../../composerDraftStore";
@@ -569,7 +569,7 @@ const dropVerbBadge: Record<SidebarDropVerb, ReactNode> = {
 };
 
 const TOP_STATUS_ICONS = {
-  working: CircleDashedIcon,
+  working: null,
   waiting: CircleDotDashedIcon,
   input: MessageCircleQuestionIcon,
   request: UserRoundIcon,
@@ -579,9 +579,13 @@ const TOP_STATUS_ICONS = {
   woke: AlarmClockIcon,
 } as const;
 
-function TopStatusIcon(props: { icon: keyof typeof TOP_STATUS_ICONS; className: string }) {
+function TopStatusIcon(props: { icon: keyof typeof TOP_STATUS_ICONS; size: "sm" | "md" }) {
   const Icon = TOP_STATUS_ICONS[props.icon];
-  return <Icon aria-hidden className={cn("shrink-0", props.className)} />;
+  // The row's sr-only label names the status, so the spinner isn't its own live region.
+  if (Icon === null) return <Spinner aria-hidden role={undefined} size={props.size} />;
+  return (
+    <Icon aria-hidden className={cn("shrink-0", props.size === "sm" ? "size-3.5" : "size-4")} />
+  );
 }
 
 type SidebarThreadRowProps = {
@@ -1529,7 +1533,7 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
                       // Folder rows keep to the title: a status shows as its icon alone.
                       topStatus ? (
                         <span className={cn("inline-flex items-center", topStatus.className)}>
-                          <TopStatusIcon icon={topStatus.icon} className="size-3.5" />
+                          <TopStatusIcon icon={topStatus.icon} size="sm" />
                           <span className="sr-only">{topStatus.label}</span>
                         </span>
                       ) : null
@@ -1754,7 +1758,7 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
                             topStatus.className,
                           )}
                         >
-                          <TopStatusIcon icon={topStatus.icon} className="size-4" />
+                          <TopStatusIcon icon={topStatus.icon} size="md" />
                           {/* Not a live region: a collapsed sidebar is inert, so
                             BackgroundThreadAnnouncer and the open thread's
                             timeline speak status changes instead. */}
