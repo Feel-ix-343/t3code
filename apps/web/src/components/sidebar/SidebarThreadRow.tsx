@@ -80,6 +80,8 @@ import { useUiStateStore } from "../../uiStateStore";
 import { useThreadSelectionStore } from "../../threadSelectionStore";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { useNowSecond } from "../../hooks/useNowSecond";
+import { canForkThreadShell } from "../../hooks/useForkThread";
+import { ForkPromptPopover } from "../ForkPromptPopover";
 import { vcsEnvironment, vcsBranchRevalidation } from "../../state/vcs";
 import { useSidebarLinkedIssueState } from "../../state/issues";
 import { useEnvironmentQuery } from "../../state/query";
@@ -1487,7 +1489,7 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
                 <span
                   className={cn(
                     "relative ml-auto flex h-6 min-w-8 shrink-0 items-center justify-end",
-                    inFolder && "min-w-0 group-any-hover/sidebar-row:min-w-13",
+                    inFolder && "min-w-0 group-any-hover/sidebar-row:min-w-19",
                     props.sweepAction !== null && "hidden",
                     jumpHintLabel && JUMP_HINT_SLOT_CLASS_NAME,
                   )}
@@ -1608,6 +1610,19 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
                       </TooltipPopup>
                     </Tooltip>
                   )}
+                  {inFolder && canOperateThread && canForkThreadShell(thread) ? (
+                    <ForkPromptPopover
+                      threadRef={threadRef}
+                      align="end"
+                      iconClassName="size-3.5"
+                      trigger={
+                        <button
+                          type="button"
+                          className="pointer-events-none absolute inset-y-0 right-13 inline-flex cursor-pointer items-center rounded-md px-1 text-muted-foreground opacity-0 transition-opacity hover:text-foreground focus-visible:pointer-events-auto focus-visible:opacity-100 group-any-hover/sidebar-row:pointer-events-auto group-any-hover/sidebar-row:opacity-100 data-popup-open:pointer-events-auto data-popup-open:opacity-100"
+                        />
+                      }
+                    />
+                  ) : null}
                   {inFolder ? (
                     <button
                       type="button"

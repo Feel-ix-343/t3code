@@ -71,6 +71,9 @@ export class ThreadForkServiceV2 extends Context.Service<
   ThreadForkServiceV2Shape
 >()("t3/orchestration-v2/ThreadForkService/ThreadForkServiceV2") {}
 
+/** An untitled fork's title, until its first message generates one. */
+export const defaultForkTitle = (sourceTitle: string) => `${sourceTitle} (fork)`;
+
 export const layer: Layer.Layer<ThreadForkServiceV2> = Layer.succeed(
   ThreadForkServiceV2,
   ThreadForkServiceV2.of({
@@ -110,7 +113,7 @@ export const layer: Layer.Layer<ThreadForkServiceV2> = Layer.succeed(
         createdBy: input.createdBy,
         creationSource: input.creationSource,
         id: input.targetThreadId,
-        title: input.title ?? `${input.sourceProjection.thread.title} (fork)`,
+        title: input.title ?? defaultForkTitle(input.sourceProjection.thread.title),
         // The source's title job and rename stay with the source thread.
         titleRegeneration: null,
         titleRenamed: false,

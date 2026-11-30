@@ -31,6 +31,7 @@ function header(title: string) {
         activeThreadEnvironmentId={EnvironmentId.make("environment")}
         activeThreadId={ThreadId.make("thread")}
         activeThreadTitle={title}
+        canFork={false}
         isServerThread
         activeProject={null}
         parentThreadLink={null}

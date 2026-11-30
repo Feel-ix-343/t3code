@@ -1,5 +1,6 @@
 import {
-  type CommandId,
+  CommandId,
+  MessageId,
   type RuntimeRequestId,
   ThreadId,
   threadNestParentId,
@@ -23,6 +24,7 @@ import {
   readThread,
   unavailable,
 } from "../../threadAccess.ts";
+import { defaultForkTitle } from "../../../orchestration-v2/ThreadForkService.ts";
 import * as ThreadManagement from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as ThreadMessageIntake from "../../../orchestration-v2/ThreadMessageIntake.ts";
 import * as ThreadSearch from "../../../orchestration-v2/ThreadSearch.ts";
@@ -214,7 +216,7 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
             return { sequence: result.sequence, targetThreadId };
           }
           const targetThreadId = ThreadId.make(`${commandId}:fork`);
-          const result = yield* threads
+          const forked = yield* threads
             .dispatch({
               type: "thread.fork",
               commandId,
@@ -226,7 +228,25 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
               creationSource: "mcp",
             })
             .pipe(Effect.mapError(dispatchFailure));
-          return { sequence: result.sequence, targetThreadId };
+          if (input.message === undefined) return { sequence: forked.sequence, targetThreadId };
+          const sent = yield* threads
+            .dispatch({
+              type: "message.dispatch",
+              commandId: CommandId.make(`${commandId}:message`),
+              threadId: targetThreadId,
+              messageId: MessageId.make(`${commandId}:message`),
+              text: input.message,
+              attachments: [],
+              // An untitled fork keeps its placeholder until a title is generated from this message.
+              ...(input.title === undefined
+                ? { titleSeed: defaultForkTitle(projection.thread.title) }
+                : {}),
+              dispatchMode: { type: "start_immediately" },
+              createdBy: "agent",
+              creationSource: "mcp",
+            })
+            .pipe(Effect.mapError(dispatchFailure));
+          return { sequence: sent.sequence, targetThreadId };
         }),
     ),
   ),

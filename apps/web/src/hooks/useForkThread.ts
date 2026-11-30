@@ -18,13 +18,15 @@ import { prepareRevertedMessageAttachments } from "../components/ChatView.logic"
 import { restoreMessageToComposer } from "../components/chat/chatViewSend";
 import { stackedThreadToast, toastManager } from "../components/ui/toast";
 import { m } from "../i18n/messages";
-import { newThreadId } from "../lib/utils";
+import { useComposerDraftStore } from "../composerDraftStore";
+import { newMessageId, newThreadId } from "../lib/utils";
 import { assetEnvironment } from "../state/assets";
 import { readThreadShell, waitForThreadShell } from "../state/entities";
 import { readPreparedConnection } from "../state/session";
 import { threadEnvironment } from "../state/threads";
 import { useAtomCommand } from "../state/use-atom-command";
 import { useAtomQueryRunner } from "../state/use-atom-query-runner";
+import { useOrchestrationCommand } from "../state/use-orchestration-command";
 import { buildThreadRouteParams } from "../threadRoutes";
 import type { ChatMessage } from "../types";
 import { useStableCallback } from "./useStableCallback";
@@ -38,6 +40,8 @@ export interface ForkThreadRequest {
   readonly newWorktree?: boolean;
   /** Put back in the fork's composer, as "Edit from here" does in place. */
   readonly message?: ChatMessage;
+  /** Sent as the fork's first message, which also titles it. */
+  readonly prompt?: string;
 }
 
 /** Subagents and side chats live inside their parent; a fork of one would surface it. */
@@ -59,6 +63,9 @@ function failureToast(title: string, error: unknown) {
 export function useForkThread() {
   const navigate = useNavigate();
   const forkThread = useAtomCommand(threadEnvironment.fork, { reportFailure: false });
+  const startThreadTurn = useOrchestrationCommand(threadEnvironment.startTurn, {
+    reportFailure: false,
+  });
   const createAssetUrl = useAtomQueryRunner(assetEnvironment.createUrl, {
     reportFailure: false,
     refresh: true,
@@ -145,6 +152,31 @@ export function useForkThread() {
       return false;
     }
     if (message !== undefined) restoreMessageToComposer(targetThreadRef, message, files);
+    const prompt = request.prompt?.trim();
+    const fork = prompt ? readThreadShell(targetThreadRef) : null;
+    if (prompt && fork) {
+      const turn = await startThreadTurn({
+        environmentId,
+        input: {
+          threadId: targetThreadId,
+          message: { messageId: newMessageId(), role: "user", text: prompt, attachments: [] },
+          // The fork keeps "<source> (fork)" until the title generated from this message lands.
+          titleSeed: fork.title,
+          runtimeMode: fork.runtimeMode,
+          interactionMode: fork.interactionMode,
+          createdAt: new Date().toISOString(),
+        },
+      });
+      if (turn._tag === "Failure") {
+        useComposerDraftStore.getState().setPrompt(targetThreadRef, prompt);
+        if (!isAtomCommandInterrupted(turn)) {
+          failureToast(
+            m(msg("Forked, but the message could not be sent")),
+            squashAtomCommandFailure(turn),
+          );
+        }
+      }
+    }
     await navigate({
       to: "/$environmentId/$threadId",
       params: buildThreadRouteParams(targetThreadRef),
